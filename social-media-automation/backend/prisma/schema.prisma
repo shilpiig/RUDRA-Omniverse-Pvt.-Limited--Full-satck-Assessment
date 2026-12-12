@@ -1,0 +1,98 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalAction {
+  APPROVED
+  REJECTED
+  EDITED
+}
+
+enum SocialPlatform {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum PublishingStatus {
+  QUEUED
+  SCHEDULED
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+model User {
+  id           String           @id @default(cuid())
+  name         String
+  email        String           @unique
+  passwordHash String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  posts        ContentPost[]
+  reviews      ApprovalHistory[]
+}
+
+model ContentPost {
+  id          String       @id @default(cuid())
+  topic       String
+  audience    String
+  tone        String
+  caption     String       @db.Text
+  hashtags    String[]     @default([])
+  cta         String?
+  status      PostStatus   @default(DRAFT)
+  createdById String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  createdBy      User             @relation(fields: [createdById], references: [id])
+  approvals      ApprovalHistory[]
+  publishingJobs PublishingJob[]
+}
+
+model ApprovalHistory {
+  id         String         @id @default(cuid())
+  postId     String
+  reviewerId String?
+  action     ApprovalAction
+  comment    String?        @db.Text
+  createdAt  DateTime       @default(now())
+
+  post     ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reviewer User?       @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+}
+
+model PublishingJob {
+  id             String           @id @default(cuid())
+  postId         String
+  platform       SocialPlatform
+  status         PublishingStatus @default(QUEUED)
+  scheduledAt    DateTime?
+  attempts       Int              @default(0)
+  maxAttempts    Int              @default(3)
+  idempotencyKey String           @unique
+  providerPostId String?
+  lastError      String?          @db.Text
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  publishedAt    DateTime?
+
+  post ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([postId])
+}
